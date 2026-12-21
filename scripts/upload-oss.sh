@@ -56,8 +56,10 @@ until timeout 240 ossutil cp -f index.json "$DEST" \
 done
 
 # 回读校验：远端大小必须与本地一致
+# awk 不能在匹配后 exit：提前关闭管道会让仍在输出的 ossutil 收到 SIGPIPE，
+# 在 pipefail 下整个脚本直接以 141 退出。改在 END 里输出首个匹配值。
 REMOTE_SIZE=$(ossutil stat "$DEST" --region "$REGION" 2>/dev/null \
-  | awk -F: '/^Content-Length/{gsub(/[^0-9]/,"",$2); print $2; exit}')
+  | awk -F: '/^Content-Length/ && v == "" { gsub(/[^0-9]/,"",$2); v=$2 } END { print v }')
 
 if [ "$REMOTE_SIZE" != "$LOCAL_SIZE" ]; then
   echo "回读校验失败：远端 ${REMOTE_SIZE:-未知} 字节，本地 ${LOCAL_SIZE} 字节" >&2
